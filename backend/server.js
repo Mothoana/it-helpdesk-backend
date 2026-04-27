@@ -8,12 +8,16 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Database connection
+// Database connection - UPDATED for Aiven MySQL (SSL required)
 const db = mysql.createConnection({
-    host: process.env.DB_HOST || 'localhost',
-    user: process.env.DB_USER || 'root',
-    password: process.env.DB_PASSWORD || 'Mothwana21',
-    database: process.env.DB_NAME || 'it_helpdesk_new'
+    host: process.env.DB_HOST,
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD,
+    database: process.env.DB_NAME,
+    port: process.env.DB_PORT,
+    ssl: {
+        rejectUnauthorized: true
+    }
 });
 
 db.connect((err) => {
@@ -169,9 +173,7 @@ app.put('/api/tasks/:id', authenticateToken, (req, res) => {
     const { title, description, department, priority } = req.body;
     
     console.log('UPDATE request - Task ID:', taskId);
-    console.log('UPDATE data:', { title, description, department, priority });
     
-    // First check if task exists
     db.query('SELECT * FROM tasks WHERE id = ?', [taskId], (err, results) => {
         if (err) {
             console.error('Database error:', err);
@@ -184,19 +186,16 @@ app.put('/api/tasks/:id', authenticateToken, (req, res) => {
         
         const task = results[0];
         
-        // Check permission
         if (task.created_by !== userId && req.user.role !== 'staff') {
             return res.status(403).json({ error: 'You can only edit your own tasks' });
         }
         
-        // Update the task
         const updateQuery = 'UPDATE tasks SET title = ?, description = ?, department = ?, priority = ? WHERE id = ?';
         db.query(updateQuery, [title, description, department, priority, taskId], (err, result) => {
             if (err) {
                 console.error('Update error:', err);
                 return res.status(500).json({ error: 'Failed to update task' });
             }
-            console.log('Task updated successfully:', taskId);
             res.json({ message: 'Task updated successfully' });
         });
     });
@@ -207,9 +206,6 @@ app.delete('/api/tasks/:id', authenticateToken, (req, res) => {
     const taskId = req.params.id;
     const userId = req.user.id;
     
-    console.log('DELETE request - Task ID:', taskId);
-    
-    // First check if task exists
     db.query('SELECT * FROM tasks WHERE id = ?', [taskId], (err, results) => {
         if (err) {
             console.error('Database error:', err);
@@ -222,24 +218,21 @@ app.delete('/api/tasks/:id', authenticateToken, (req, res) => {
         
         const task = results[0];
         
-        // Check permission
         if (task.created_by !== userId && req.user.role !== 'staff') {
             return res.status(403).json({ error: 'You can only delete your own tasks' });
         }
         
-        // Delete the task
         db.query('DELETE FROM tasks WHERE id = ?', [taskId], (err, result) => {
             if (err) {
                 console.error('Delete error:', err);
                 return res.status(500).json({ error: 'Failed to delete task' });
             }
-            console.log('Task deleted successfully:', taskId);
             res.json({ message: 'Task deleted successfully' });
         });
     });
 });
 
-// ============ START TASK (Staff only) ============
+// ============ START TASK ============
 app.put('/api/tasks/:id/start', authenticateToken, (req, res) => {
     if (req.user.role !== 'staff') {
         return res.status(403).json({ error: 'Only IT staff can start tasks' });
@@ -256,7 +249,7 @@ app.put('/api/tasks/:id/start', authenticateToken, (req, res) => {
     });
 });
 
-// ============ COMPLETE TASK (Staff only) ============
+// ============ COMPLETE TASK ============
 app.put('/api/tasks/:id/complete', authenticateToken, (req, res) => {
     if (req.user.role !== 'staff') {
         return res.status(403).json({ error: 'Only IT staff can complete tasks' });
@@ -299,7 +292,7 @@ app.get('/api/stats', authenticateToken, (req, res) => {
 });
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
+app.listen(PORT, '0.0.0.0', () => {
     console.log(`✅ Server running on port ${PORT}`);
     console.log(`📍 API URL: http://localhost:${PORT}`);
 });
